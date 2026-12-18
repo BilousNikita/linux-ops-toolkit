@@ -36,7 +36,7 @@ $ echo $?
 1
 ```
 
-- Disk: every real filesystem from `df` (tmpfs, devtmpfs and squashfs are skipped).
+- Disk: every real filesystem from `df` (tmpfs, devtmpfs, squashfs and efivarfs are skipped).
 - Memory: calculated from `MemAvailable`, the same way `free` does — page cache is not counted as used.
 - CPU: 1-minute load average as a percentage of CPU cores, so the same thresholds work on 2 or 64 cores.
 

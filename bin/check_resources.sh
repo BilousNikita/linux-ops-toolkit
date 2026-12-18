@@ -69,7 +69,7 @@ while read -r _ size used _ pct mount; do
   [[ $size =~ ^[0-9]+$ ]] || continue
   report "disk $mount" "${pct%\%}" "$DISK_WARN" "$DISK_CRIT" \
     "$(human "$used") of $(human "$size") used"
-done < <(df -P -k -x tmpfs -x devtmpfs -x squashfs 2>/dev/null | tail -n +2)
+done < <(df -P -k -x tmpfs -x devtmpfs -x squashfs -x efivarfs 2>/dev/null | tail -n +2)
 
 # --- memory: based on MemAvailable, like `free` ---
 mem_total=$(awk '/^MemTotal:/ {print $2}' "$MEMINFO_FILE")
