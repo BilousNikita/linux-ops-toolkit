@@ -1,0 +1,16 @@
+Dec 18 09:00:01 web01 CRON[2211]: (root) CMD (/usr/local/bin/backup.sh)
+Dec 18 09:00:04 web01 systemd[1]: Started Daily apt download activities.
+Dec 18 09:01:12 web01 sshd[3101]: Failed password for invalid user admin from 203.0.113.17 port 52211 ssh2
+Dec 18 09:01:15 web01 sshd[3104]: Failed password for invalid user admin from 203.0.113.17 port 52230 ssh2
+Dec 18 09:01:19 web01 sshd[3107]: Failed password for root from 198.51.100.4 port 40112 ssh2
+Dec 18 09:02:30 web01 nginx[1450]: 2026/12/18 09:02:30 [error] 1450#1450: *88 connect() failed (111: Connection refused) while connecting to upstream
+Dec 18 09:02:31 web01 nginx[1450]: 2026/12/18 09:02:31 [error] 1450#1450: *91 connect() failed (111: Connection refused) while connecting to upstream
+Dec 18 09:03:00 web01 systemd[1]: app.service: Main process exited, code=exited, status=1/FAILURE
+Dec 18 09:03:00 web01 systemd[1]: app.service: Failed with result 'exit-code'.
+Dec 18 09:04:45 web01 kernel: [ 8812.551203] EXT4-fs warning (device sda1): ext4_dx_add_entry: Directory index full!
+Dec 18 09:05:10 web01 kernel: [ 8837.002114] Out of memory: Killed process 4120 (java) total-vm:4194304kB
+Dec 18 09:05:10 web01 kernel: [ 8837.002300] oom-kill:constraint=CONSTRAINT_NONE,task=java,pid=4120,uid=1001
+Dec 18 09:06:00 web01 systemd[1]: Started Session 42 of user nikita.
+Dec 18 09:07:22 web01 dhclient[880]: DHCPREQUEST for 10.0.0.15 on eth0 to 10.0.0.1 port 67
+Dec 18 09:08:03 web01 sshd[3190]: Failed password for invalid user admin from 203.0.113.17 port 52390 ssh2
+Dec 18 09:09:41 web01 app[5001]: WARNING: config option 'cache_ttl' is deprecated

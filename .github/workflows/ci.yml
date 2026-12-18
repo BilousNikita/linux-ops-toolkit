@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ShellCheck
+        run: shellcheck bin/*.sh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run tests
+        run: |
+          pip install pytest
+          pytest -v
+
+  run-on-real-system:
+    runs-on: ubuntu-latest
+    needs: lint-and-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check resources
+        run: bin/check_resources.sh -d 95,99 -m 95,99 -l 400,800
+
+      - name: Check systemd services
+        run: bin/check_services.sh systemd-journald systemd-udevd
+
+      - name: Scan the system journal
+        # exit code 1/2 just means problems were found in the runner's own logs
+        run: sudo journalctl -b --no-pager | bin/log_scan.py --top 5 || [ $? -le 2 ]
