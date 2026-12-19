@@ -42,12 +42,17 @@ if ! command -v "$SYSTEMCTL" >/dev/null 2>&1; then
   exit 3
 fi
 
+# Severity order for the overall result: OK < WARNING < UNKNOWN < CRITICAL,
+# so a confirmed failure is never hidden behind an UNKNOWN.
+rank() { case $1 in 0) echo 0 ;; 1) echo 1 ;; 3) echo 2 ;; 2) echo 3 ;; esac; }
 worst=0
+update_worst() { (( $(rank "$1") > $(rank "$worst") )) && worst=$1; return 0; }
+
 for svc in "${services[@]}"; do
   load="" active="" sub=""
   if ! properties=$("$SYSTEMCTL" show "$svc" -p LoadState -p ActiveState -p SubState); then
-    echo "UNKNOWN: cannot query $svc" >&2
-    worst=3
+    printf '[%-4s] %-28s %s\n' "UNKNOWN" "$svc" "cannot query systemctl"
+    update_worst 3
     continue
   fi
   while IFS='=' read -r key value; do
@@ -70,7 +75,7 @@ for svc in "${services[@]}"; do
     esac
     detail="$active ($sub)"
   fi
-  (( code > worst )) && worst=$code
+  update_worst "$code"
   printf '[%-4s] %-28s %s\n' "$status" "$svc" "$detail"
 done
 

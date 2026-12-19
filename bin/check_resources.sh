@@ -75,8 +75,10 @@ report() {  # report LABEL VALUE WARN CRIT DETAIL
 }
 
 # --- disk: every real filesystem ---
-disk_rows=$(df -P -k -x tmpfs -x devtmpfs -x squashfs -x efivarfs | tail -n +2) ||
-  unknown "cannot read disk usage"
+# df exits non-zero if any single mount is unreadable (e.g. a stale NFS share)
+# but still prints the others, so only give up when it printed nothing at all.
+disk_rows=$(df -P -k -x tmpfs -x devtmpfs -x squashfs -x efivarfs | tail -n +2) || true
+[[ -n $disk_rows ]] || unknown "cannot read disk usage"
 while read -r _ size used _ pct mount; do
   [[ $size =~ ^[0-9]+$ && $used =~ ^[0-9]+$ && $pct =~ ^[0-9]+%$ && -n $mount ]] ||
     unknown "missing or invalid disk usage data"

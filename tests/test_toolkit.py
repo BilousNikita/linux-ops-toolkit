@@ -163,7 +163,7 @@ def test_no_services(fake_systemctl, tmp_path):
 def test_systemctl_unavailable(tmp_path):
     stub = make_exe(tmp_path / "systemctl", "exit 1")
     result = run([str(BIN / "check_services.sh"), "ssh"], {"SYSTEMCTL": str(stub)})
-    assert result.returncode == 3 and "ssh" in result.stderr
+    assert result.returncode == 3 and "[UNKNOWN] ssh" in result.stdout
 
 
 @pytest.mark.parametrize("key, value", [
@@ -179,3 +179,27 @@ def test_invalid_metrics_are_unknown(fake_system, key, value):
 def test_zero_cores_is_unknown(fake_system):
     fake_system["CPU_CORES"] = "0"
     assert run([str(BIN / "check_resources.sh")], fake_system).returncode == 3
+
+
+def test_failed_service_outranks_unknown(tmp_path):
+    fake = make_exe(tmp_path / "systemctl", """
+case "$2" in
+  nginx)  printf 'LoadState=loaded\\nActiveState=failed\\nSubState=failed\\n' ;;
+  *)      echo "Failed to connect to bus" >&2; exit 1 ;;
+esac
+""")
+    proc = run([str(BIN / "check_services.sh"), "nginx", "broken"], env={"SYSTEMCTL": str(fake)})
+    assert proc.returncode == 2
+    assert "[CRIT] nginx" in proc.stdout and "cannot query systemctl" in proc.stdout
+
+
+def test_partial_df_failure_still_reports_readable_disks(fake_system, tmp_path):
+    bin_dir = Path(fake_system["PATH"].split(":")[0])
+    make_exe(bin_dir / "df", """
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/sda1 100000000 50000000 50000000 50% /"
+echo "df: /mnt/nfs: Stale file handle" >&2
+exit 1
+""")
+    proc = run([str(BIN / "check_resources.sh")], env=fake_system)
+    assert proc.returncode == 0 and "[OK  ] disk /" in proc.stdout
