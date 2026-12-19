@@ -134,3 +134,48 @@ def test_check_resources_custom_thresholds(fake_system):
 def test_check_resources_rejects_bad_thresholds(fake_system):
     proc = run([str(BIN / "check_resources.sh"), "-d", "high"], env=fake_system)
     assert proc.returncode == 3 and "WARN,CRIT" in proc.stderr
+
+
+@pytest.mark.parametrize("body", ["exit 1", "echo header", "echo header; echo 'invalid row'"])
+def test_missing_disk_data_is_unknown(fake_system, tmp_path, body):
+    make_exe(tmp_path / "df", body)
+    proc = run([str(BIN / "check_resources.sh")], fake_system)
+    assert proc.returncode == 3 and "disk" in proc.stderr
+
+
+@pytest.mark.parametrize("pair", ["90,80", "50,50", "80,101"])
+def test_invalid_disk_thresholds(fake_system, pair):
+    assert run([str(BIN / "check_resources.sh"), "-d", pair], fake_system).returncode == 3
+
+
+def test_decimal_thresholds_and_high_load(fake_system):
+    result = run([str(BIN / "check_resources.sh"), "-d", "088,099", "-l", "400,800"], fake_system)
+    assert result.returncode == 0 and not result.stderr
+
+
+def test_no_services(fake_systemctl, tmp_path):
+    path = tmp_path / "empty"
+    path.write_text("# nothing configured\n")
+    result = run([str(BIN / "check_services.sh"), "-f", str(path)], {"SYSTEMCTL": fake_systemctl})
+    assert result.returncode == 3
+
+
+def test_systemctl_unavailable(tmp_path):
+    stub = make_exe(tmp_path / "systemctl", "exit 1")
+    result = run([str(BIN / "check_services.sh"), "ssh"], {"SYSTEMCTL": str(stub)})
+    assert result.returncode == 3 and "ssh" in result.stderr
+
+
+@pytest.mark.parametrize("key, value", [
+    ("MEMINFO_FILE", "MemTotal: 1000 kB\n"),
+    ("MEMINFO_FILE", "MemTotal: 1000 kB\nMemAvailable: 1100 kB\n"),
+    ("LOADAVG_FILE", "unavailable\n"),
+])
+def test_invalid_metrics_are_unknown(fake_system, key, value):
+    Path(fake_system[key]).write_text(value)
+    assert run([str(BIN / "check_resources.sh")], fake_system).returncode == 3
+
+
+def test_zero_cores_is_unknown(fake_system):
+    fake_system["CPU_CORES"] = "0"
+    assert run([str(BIN / "check_resources.sh")], fake_system).returncode == 3

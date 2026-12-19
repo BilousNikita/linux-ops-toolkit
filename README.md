@@ -10,7 +10,7 @@ Small health-check scripts for Linux servers — the kind of checks an IT Suppor
 | [`check_services.sh`](bin/check_services.sh) | State of systemd services (active, inactive, failed, not installed) | Bash |
 | [`log_scan.py`](bin/log_scan.py) | Errors in system logs, with repeated messages grouped and ranked | Python (stdlib only) |
 
-All scripts use **Nagios-style exit codes** — `0` OK, `1` WARNING, `2` CRITICAL — so they plug straight into cron, monitoring systems or CI.
+All scripts use **Nagios-style exit codes** — `0` OK, `1` WARNING, `2` CRITICAL, `3` UNKNOWN (invalid configuration or unavailable data) — so they plug straight into cron, monitoring systems or CI.
 
 ## Quick start
 
@@ -41,6 +41,7 @@ $ echo $?
 - CPU: 1-minute load average as a percentage of CPU cores, so the same thresholds work on 2 or 64 cores.
 
 Thresholds are configurable: `-d WARN,CRIT`, `-m WARN,CRIT`, `-l WARN,CRIT` (e.g. `-d 70,85`).
+WARN must be lower than CRIT. Disk and memory thresholds cannot exceed 100%. Load thresholds can exceed 100%.
 
 ## check_services.sh
 

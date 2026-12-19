@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check_resources.sh — disk, memory and CPU load against warning/critical thresholds.
-# Exit codes (Nagios style): 0 = OK, 1 = WARNING, 2 = CRITICAL.
+# Exit codes (Nagios style): 0 = OK, 1 = WARNING, 2 = CRITICAL, 3 = UNKNOWN.
 set -euo pipefail
 
 DISK_WARN=80 DISK_CRIT=90
@@ -20,18 +20,28 @@ Usage: $(basename "$0") [options]
   -l WARN,CRIT   1-min load as % of CPU cores     (default: $LOAD_WARN,$LOAD_CRIT)
   -h             show this help
 
-Exit codes: 0 OK, 1 WARNING, 2 CRITICAL
+Exit codes: 0 OK, 1 WARNING, 2 CRITICAL, 3 UNKNOWN
 EOF
+}
+
+unknown() {
+  echo "UNKNOWN: $*" >&2
+  exit 3
 }
 
 parse_pair() {  # "80,90" -> sets two variables by name
   local value=$1 warn_var=$2 crit_var=$3
-  if [[ ! $value =~ ^[0-9]+,[0-9]+$ ]]; then
+  if [[ ! $value =~ ^[0-9]{1,9},[0-9]{1,9}$ ]]; then
     echo "error: thresholds must look like WARN,CRIT (got '$value')" >&2
     exit 3
   fi
-  printf -v "$warn_var" '%s' "${value%,*}"
-  printf -v "$crit_var" '%s' "${value#*,}"
+  local warn=$((10#${value%,*})) crit=$((10#${value#*,}))
+  (( warn < crit )) || unknown "WARN must be below CRIT"
+  if [[ $warn_var != LOAD_WARN ]] && (( crit > 100 )); then
+    unknown "disk and memory thresholds cannot exceed 100%"
+  fi
+  printf -v "$warn_var" '%d' "$warn"
+  printf -v "$crit_var" '%d' "$crit"
 }
 
 while getopts ":d:m:l:h" opt; do
@@ -65,21 +75,28 @@ report() {  # report LABEL VALUE WARN CRIT DETAIL
 }
 
 # --- disk: every real filesystem ---
+disk_rows=$(df -P -k -x tmpfs -x devtmpfs -x squashfs -x efivarfs | tail -n +2) ||
+  unknown "cannot read disk usage"
 while read -r _ size used _ pct mount; do
-  [[ $size =~ ^[0-9]+$ ]] || continue
+  [[ $size =~ ^[0-9]+$ && $used =~ ^[0-9]+$ && $pct =~ ^[0-9]+%$ && -n $mount ]] ||
+    unknown "missing or invalid disk usage data"
   report "disk $mount" "${pct%\%}" "$DISK_WARN" "$DISK_CRIT" \
     "$(human "$used") of $(human "$size") used"
-done < <(df -P -k -x tmpfs -x devtmpfs -x squashfs -x efivarfs 2>/dev/null | tail -n +2)
+done <<< "$disk_rows"
 
 # --- memory: based on MemAvailable, like `free` ---
-mem_total=$(awk '/^MemTotal:/ {print $2}' "$MEMINFO_FILE")
-mem_avail=$(awk '/^MemAvailable:/ {print $2}' "$MEMINFO_FILE")
+mem_total=$(awk '/^MemTotal:/ {print $2}' "$MEMINFO_FILE") || unknown "cannot read memory data"
+mem_avail=$(awk '/^MemAvailable:/ {print $2}' "$MEMINFO_FILE") || unknown "cannot read memory data"
+[[ $mem_total =~ ^[1-9][0-9]*$ && $mem_avail =~ ^[0-9]+$ ]] || unknown "invalid memory data"
+(( mem_avail <= mem_total )) || unknown "invalid memory data"
 mem_used_pct=$(( (mem_total - mem_avail) * 100 / mem_total ))
 report "memory" "$mem_used_pct" "$MEM_WARN" "$MEM_CRIT" \
   "$(human $(( mem_total - mem_avail ))) of $(human "$mem_total") used"
 
 # --- CPU: 1-minute load average relative to core count ---
-read -r load1 _ < "$LOADAVG_FILE"
+read -r load1 _ < "$LOADAVG_FILE" || unknown "cannot read CPU load"
+[[ $load1 =~ ^[0-9]+([.][0-9]+)?$ && $CPU_CORES =~ ^[1-9][0-9]*$ ]] ||
+  unknown "invalid CPU load or core count"
 load_pct=$(awk -v l="$load1" -v c="$CPU_CORES" 'BEGIN { printf "%d", l * 100 / c }')
 report "cpu load (1m)" "$load_pct" "$LOAD_WARN" "$LOAD_CRIT" \
   "load $load1 on $CPU_CORES cores"

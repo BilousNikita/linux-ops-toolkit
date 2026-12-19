@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check_services.sh — report the state of systemd services.
-# Exit codes: 0 = all active, 1 = some inactive/starting, 2 = some failed or not found.
+# Exit codes: 0 = all active, 1 = some inactive/starting, 2 = some failed or not found, 3 unknown.
 set -uo pipefail
 
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
@@ -14,7 +14,7 @@ Examples:
   $(basename "$0") ssh cron nginx
   $(basename "$0") -f services.txt
 
-Exit codes: 0 all active, 1 some inactive, 2 some failed or not found
+Exit codes: 0 all active, 1 some inactive, 2 some failed or not found, 3 unknown
 EOF
 }
 
@@ -32,6 +32,11 @@ else
   services=("$@")
 fi
 
+if (( ${#services[@]} == 0 )); then
+  echo "UNKNOWN: no services configured" >&2
+  exit 3
+fi
+
 if ! command -v "$SYSTEMCTL" >/dev/null 2>&1; then
   echo "error: $SYSTEMCTL not found — this script needs systemd" >&2
   exit 3
@@ -40,16 +45,23 @@ fi
 worst=0
 for svc in "${services[@]}"; do
   load="" active="" sub=""
+  if ! properties=$("$SYSTEMCTL" show "$svc" -p LoadState -p ActiveState -p SubState); then
+    echo "UNKNOWN: cannot query $svc" >&2
+    worst=3
+    continue
+  fi
   while IFS='=' read -r key value; do
     case $key in
       LoadState)   load=$value ;;
       ActiveState) active=$value ;;
       SubState)    sub=$value ;;
     esac
-  done < <("$SYSTEMCTL" show "$svc" -p LoadState -p ActiveState -p SubState 2>/dev/null)
+  done <<< "$properties"
 
-  if [[ $load == not-found || -z $load ]]; then
+  if [[ $load == not-found ]]; then
     status=CRIT code=2 detail="not found"
+  elif [[ -z $load || -z $active ]]; then
+    status=UNKNOWN code=3 detail="incomplete systemctl response"
   else
     case $active in
       active)                            status=OK   code=0 ;;
